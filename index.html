@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定快门 · 手持拍动的东西，快门要多快才不糊</title>
+<style>
+:root{--ink:#1f2a37;--sub:#5b6676;--line:#dde2e8;--bg:#f6f5f1;--card:#fff;--ok:#1d7a4c;--okbg:#e5f4ec;--bad:#b3261e;--badbg:#fbe9e7;--warn:#8a5a00;--warnbg:#fff4d6;--acc:#2f5d8a}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+body{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;letter-spacing:1px}
+.lead{color:var(--sub);margin:4px 0 16px}
+h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--sub)}
+label>input,label>select{display:block;width:100%;margin-top:3px}
+input,select,button{font:inherit;color:inherit}
+input,select{padding:6px 8px;border:1px solid #c9d0d8;border-radius:6px;background:#fff;min-width:0}
+input[type=checkbox]{width:auto;display:inline;margin-right:4px}
+input.bad{border-color:var(--bad);background:var(--badbg)}
+button{padding:6px 12px;border:1px solid #c9d0d8;border-radius:6px;background:#f1f3f5;cursor:pointer}
+button:hover{background:#e6e9ed}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.presets button{font-size:13px}
+.verdict{border-left:5px solid var(--acc);padding:12px 14px;background:#eef3f8;border-radius:8px;margin-bottom:12px}
+.verdict.ok{border-color:var(--ok);background:var(--okbg)}
+.verdict.bad{border-color:var(--bad);background:var(--badbg)}
+.verdict b.big{font-size:22px}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+thead th{background:#f3f4f2;font-weight:600;position:sticky;top:0}
+tbody th{font-weight:normal;color:var(--sub);white-space:nowrap}
+td.best{background:#f1faf4}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.bad{background:var(--badbg);color:var(--bad)}.tag.warn{background:var(--warnbg);color:var(--warn)}
+.pname{word-break:break-all;overflow-wrap:anywhere;font-weight:600}
+.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.plan{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fcfcfb}
+.plan .grid{grid-template-columns:1fr 1fr;gap:6px}
+.plan .head{display:flex;gap:6px;margin-bottom:6px}
+.plan .head input{flex:1}
+.bar{height:10px;background:#eceff2;border-radius:5px;position:relative;margin:3px 0 1px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.bar .lim{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+.sg{display:flex;flex-direction:column;gap:6px}
+.sg button{text-align:left;white-space:normal}
+.muted{color:var(--sub);font-size:13px}
+.err{color:var(--bad);font-size:13px}
+details summary{cursor:pointer;font-weight:600}
+details p,details li{color:var(--sub);font-size:14px;margin:6px 0}
+details ul{padding-left:20px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#f1f3f5;padding:0 3px;border-radius:3px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:6px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:.92}
+@media(max-width:520px){h1{font-size:24px}.grid{grid-template-columns:1fr 1fr}.plans{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>定快门</h1>
+  <p class="lead">手持拍会动的东西，快门要多快才不糊？把「手抖」和「主体在动」各算一条上限，取更严的那条，再看这光线下 ISO 要拉到多高 —— 几套机器镜头并排比。</p>
+</header>
+
+<section class="card" id="sceneCard">
+  <h2>① 拍什么、在哪拍</h2>
+  <div class="row presets" id="presets"></div>
+  <div class="grid" style="margin-top:10px">
+    <label>主体速度 (m/s)<input id="s_speed" type="number" step="0.1" min="0" max="100"></label>
+    <label>离你多远 (m)<input id="s_distance" type="number" step="0.5" min="0.1" max="10000"></label>
+    <label>运动方向<select id="s_direction"></select></label>
+    <label>场景亮度 EV100<select id="s_ev"></select></label>
+    <label>清晰要求<select id="s_blur"></select></label>
+  </div>
+  <p class="muted" id="sceneHint" style="margin-top:6px"></p>
+  <p class="err" id="sceneErr"></p>
+</section>
+
+<section class="card" id="verdictCard">
+  <div id="verdict" class="verdict"></div>
+  <div class="tablewrap"><table id="cmp"></table></div>
+  <p class="muted" style="margin-top:6px">绿色那列是推荐：在「不糊」的方案里挑等效 ISO 最低的（噪点相对最小）。条形图里黑线是允许的模糊，色条是实际的那一项模糊。</p>
+</section>
+
+<section class="card" id="sgCard">
+  <h2>③ 救一下不行的方案</h2>
+  <div id="sgList" class="sg"></div>
+</section>
+
+<section class="card">
+  <h2>② 机器与镜头（最多 6 套）</h2>
+  <div class="plans" id="plans"></div>
+  <div class="row" style="margin-top:10px"><button id="addPlan">+ 加一套</button><button id="resetAll">恢复默认示例</button></div>
+</section>
+
+<section class="card">
+  <h2>导出 / 备份</h2>
+  <div class="row">
+    <button id="exCsv">下载 CSV 表格</button>
+    <button id="exMd">下载 Markdown</button>
+    <button id="exPng">下载 PNG 结果卡</button>
+    <button id="exJson">下载 JSON 备份</button>
+    <label class="row" style="color:var(--ink)"><span>导入 JSON 备份</span><input id="imJson" type="file" accept=".json,application/json" style="max-width:220px"></label>
+  </div>
+  <p class="muted" style="margin-top:6px">改动自动保存在这台设备的浏览器里，刷新后还在。</p>
+</section>
+
+<section class="card">
+  <details>
+    <summary>怎么算的、哪些不管</summary>
+    <ul>
+      <li><b>允许模糊 c</b>：手机上看取画面对角线 ÷1500；放大看取 ÷3000；像素级取 2 个像素。是显示口径，不是标准。</li>
+      <li><b>手抖上限</b> t = c ÷ (焦距 × ω)，ω = 0.03 rad/s ÷ 2<sup>防抖档数</sup>。0.03 是设计假设：让全画幅、手机上看时回到常说的「1/等效焦距」。每个人手稳程度不同，实际可能差一两档。</li>
+      <li><b>主体上限</b> t = c × 距离 ÷ (焦距 × 速度 × 方向系数)。横穿取 1，斜 45° 取 0.71，迎面取 0.25（设计取值）。</li>
+      <li><b>曝光</b>：EV100 = log₂(N²/t) − log₂(ISO/100)，反推 ISO = 100·N² ÷ (t·2<sup>EV</sup>)。快门取 1/3 档里不慢于上限的那一档，ISO 向上取 1/3 档。</li>
+      <li><b>判定</b>：手抖和主体两项各自都不超过 c 才算「不糊」；合成值只作参考。<b>等效 ISO</b> = ISO × 裁切系数²，只是跨画幅比噪点的近似口径。</li>
+      <li><b>不管</b>：对焦是否跟上、景深、镜头锐度、果冻效应与电子快门、闪光灯凝固、手机多帧合成与夜景模式、追焦摇拍。手机的计算摄影会让实际结果比本页好看，本页按单帧算。</li>
+      <li>默认场景和所有方案参数都是<b>虚构示例</b>，不对应具体机型，不做器材推荐。</li>
+    </ul>
+  </details>
+</section>
+<div id="toast"></div>
+
+  <script>
+/* 定快门 · 计算核心
+ * 手持拍摄时，快门要多快才不糊：分别算「手抖」与「主体移动」两条上限，取更严的那条，
+ * 再按曝光方程反推这个快门下需要多高的 ISO，判断这套方案在当前光线下能不能成立。
+ *
+ * 模型（全部是几何近似，详见 需求与调研.md）：
+ *   传感器对角线 D = 43.27 / crop (mm)，宽 W = 36 / crop (mm)
+ *   允许模糊 c：对角线/1500（小图）| 对角线/3000（放大看）| 2 × 像素间距（像素级）
+ *   手抖：像面模糊 = f · ω · t，ω = 0.03 rad/s ÷ 2^防抖档数（0.03 是设计假设，
+ *         使全画幅、c=对角线/1500 时得到经验「1/等效焦距」规则）
+ *         → t_shake = c / (f · ω)
+ *   主体：像面模糊 = f · v · k · t / d（f mm，v m/s，d m，k 方向系数）
+ *         → t_motion = c · d / (f · v · k)
+ *   曝光：EV100 = log2(N² / t) − log2(ISO/100) → ISO = 100 · N² / (t · 2^EV)
+ */
+(function (root) {
+  'use strict';
+
+  var FF_DIAG = Math.sqrt(36 * 36 + 24 * 24); // 43.2666 mm
+  var OMEGA_BASE = 0.03; // rad/s，设计假设
+  var SHUTTER_FASTEST = 1 / 8000;
+  var SHUTTER_SLOWEST = 30;
+
+  /* 1/3 档快门表（秒），从 30s 到 1/8000 */
+  var SHUTTER_LABELS = [
+    '30', '25', '20', '15', '13', '10', '8', '6', '5', '4', '3.2', '2.5', '2', '1.6', '1.3', '1',
+    '1/1.3', '1/1.6', '1/2', '1/2.5', '1/3', '1/4', '1/5', '1/6', '1/8', '1/10', '1/13', '1/15',
+    '1/20', '1/25', '1/30', '1/40', '1/50', '1/60', '1/80', '1/100', '1/125', '1/160', '1/200',
+    '1/250', '1/320', '1/400', '1/500', '1/640', '1/800', '1/1000', '1/1250', '1/1600', '1/2000',
+    '1/2500', '1/3200', '1/4000', '1/5000', '1/6400', '1/8000'
+  ];
+  function labelToSec(l) {
+    if (l.indexOf('1/') === 0) return 1 / parseFloat(l.slice(2));
+    return parseFloat(l);
+  }
+  var SHUTTERS = SHUTTER_LABELS.map(function (l) { return { label: l, t: labelToSec(l) }; });
+
+  /* 1/3 档 ISO 表 */
+  var ISOS = [50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000,
+    2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600, 32000, 40000, 51200,
+    64000, 80000, 102400, 128000, 160000, 204800, 256000, 320000, 409600];
+
+  var DIRECTIONS = {
+    across: { k: 1, label: '横穿画面' },
+    oblique: { k: Math.SQRT1_2, label: '斜着跑（45°）' },
+    toward: { k: 0.25, label: '迎面/背向（设计取 0.25）' }
+  };
+  var BLUR_MODES = {
+    small: { label: '手机上看 / 小图（对角线÷1500）' },
+    large: { label: '放大或大幅打印（对角线÷3000）' },
+    pixel: { label: '像素级 100% 查看（2 个像素）' }
+  };
+
+  var LIMITS = {
+    focal: [1, 2000], crop: [0.5, 8], mp: [1, 200], stops: [0, 8], speed: [0, 100],
+    distance: [0.1, 10000], aperture: [0.7, 64], ev: [-6, 20], isoMax: [50, 409600], isoMin: [25, 1600]
+  };
+
+  function num(v) { return typeof v === 'number' ? v : parseFloat(v); }
+
+  /* 校验：返回错误列表（中文），空数组表示合法 */
+  function validateScene(s) {
+    var e = [];
+    if (!s || typeof s !== 'object') return ['场景参数缺失'];
+    chk(e, s.speed, LIMITS.speed, '主体速度 (m/s)');
+    chk(e, s.distance, LIMITS.distance, '拍摄距离 (m)');
+    chk(e, s.ev, LIMITS.ev, '场景亮度 EV');
+    if (!DIRECTIONS[s.direction]) e.push('主体方向无效');
+    if (!BLUR_MODES[s.blurMode]) e.push('清晰要求无效');
+    return e;
+  }
+  function validatePlan(p) {
+    var e = [];
+    if (!p || typeof p !== 'object') return ['方案参数缺失'];
+    chk(e, p.focal, LIMITS.focal, '焦距 (mm)');
+    chk(e, p.crop, LIMITS.crop, '裁切系数');
+    chk(e, p.mp, LIMITS.mp, '像素 (百万)');
+    chk(e, p.aperture, LIMITS.aperture, '光圈 f/');
+    chk(e, p.isoMax, LIMITS.isoMax, 'ISO 上限');
+    chk(e, p.isoMin, LIMITS.isoMin, '最低 ISO');
+    if (!p.tripod) chk(e, p.stops, LIMITS.stops, '防抖档数');
+    if (e.length === 0 && num(p.isoMin) > num(p.isoMax)) e.push('最低 ISO 不能高于 ISO 上限');
+    return e;
+  }
+  function chk(e, v, r, name) {
+    var x = num(v);
+    if (v === '' || v === null || v === undefined || !isFinite(x)) { e.push(name + ' 不是有效数字'); return; }
+    if (x < r[0] || x > r[1]) e.push(name + ' 应在 ' + r[0] + '–' + r[1] + ' 之间');
+  }
+
+  function sensor(crop, mp) {
+    var diag = FF_DIAG / crop;
+    var width = 36 / crop;
+    var hPixels = Math.sqrt(mp * 1e6 * 1.5); // 3:2 画幅
+    return { diag: diag, width: width, hPixels: hPixels, pitch: width / hPixels };
+  }
+
+  function allowedBlur(mode, sen) {
+    if (mode === 'small') return sen.diag / 1500;
+    if (mode === 'large') return sen.diag / 3000;
+    return 2 * sen.pitch;
+  }
+
+  /* 不慢于 t 的最慢标准快门档（t 为上限，秒） */
+  function shutterAtMost(t) {
+    if (!(t > 0)) return null;
+    var best = null;
+    for (var i = 0; i < SHUTTERS.length; i++) {
+      if (SHUTTERS[i].t <= t * (1 + 1e-9)) { best = SHUTTERS[i]; break; }
+    }
+    return best; // 若 t 比 1/8000 还短 → null
+  }
+  /* 不快于 t 的最快标准快门档（用于光太多时：曝光需要的时长，向长端取） */
+  function shutterNearest(t) {
+    var best = SHUTTERS[0], bd = Infinity;
+    for (var i = 0; i < SHUTTERS.length; i++) {
+      var d = Math.abs(Math.log2(SHUTTERS[i].t / t));
+      if (d < bd) { bd = d; best = SHUTTERS[i]; }
+    }
+    return best;
+  }
+  function isoAtLeast(x) {
+    for (var i = 0; i < ISOS.length; i++) if (ISOS[i] >= x * (1 - 1e-9)) return ISOS[i];
+    return null;
+  }
+  function isoNearest(x) {
+    var best = ISOS[0], bd = Infinity;
+    for (var i = 0; i < ISOS.length; i++) {
+      var d = Math.abs(Math.log2(ISOS[i] / x));
+      if (d < bd) { bd = d; best = ISOS[i]; }
+    }
+    return best;
+  }
+  function requiredIso(N, t, ev) { return 100 * N * N / (t * Math.pow(2, ev)); }
+  function exposureTime(N, iso, ev) { return 100 * N * N / (iso * Math.pow(2, ev)); }
+
+  function fmtShutter(t) {
+    if (!isFinite(t)) return '不限';
+    if (t >= 1) return (Math.round(t * 10) / 10) + ' 秒';
+    return '1/' + Math.round(1 / t) + ' 秒';
+  }
+
+  /* 单方案计算 */
+  function computePlan(scene, plan) {
+    var errs = validateScene(scene).concat(validatePlan(plan));
+    if (errs.length) return { ok: false, errors: errs };
+    var f = num(plan.focal), crop = num(plan.crop), N = num(plan.aperture);
+    var stops = plan.tripod ? 0 : num(plan.stops);
+    var isoMax = num(plan.isoMax), isoMin = num(plan.isoMin);
+    var v = num(scene.speed), d = num(scene.distance), ev = num(scene.ev);
+    var k = DIRECTIONS[scene.direction].k;
+    var sen = sensor(crop, num(plan.mp));
+    var c = allowedBlur(scene.blurMode, sen);
+    var warnings = [];
+    if (d * 1000 <= f * 10) warnings.push('拍摄距离不到焦距的 10 倍，已进入近摄范围，本页的远距近似误差变大');
+
+    var omega = OMEGA_BASE / Math.pow(2, stops);
+    var tShake = plan.tripod ? Infinity : c / (f * omega);
+    var tMotion = v > 0 ? c * d / (f * v * k) : Infinity;
+    var tLimit = Math.min(tShake, tMotion);
+    var binding = !isFinite(tLimit) ? 'none' : (tMotion < tShake ? 'motion' : 'shake');
+
+    var res = {
+      ok: true, warnings: warnings,
+      equivFocal: f * crop,
+      cropSq: crop * crop,
+      sensor: sen, c: c, pixelsPerC: c / sen.pitch,
+      tShake: tShake, tMotion: tMotion, tLimit: tLimit, binding: binding,
+      ev: ev, aperture: N
+    };
+
+    // 选择快门
+    var chosen = isFinite(tLimit) ? shutterAtMost(Math.min(tLimit, SHUTTER_SLOWEST)) : SHUTTERS[0];
+    if (!chosen) {
+      // 需要比 1/8000 还快
+      res.status = 'too_fast';
+      chosen = SHUTTERS[SHUTTERS.length - 1];
+    }
+    var isoNeed = requiredIso(N, chosen.t, ev);
+    res.isoNeedExact = isoNeed;
+
+    if (res.status !== 'too_fast') {
+      if (isoNeed <= isoMax * (1 + 1e-9)) {
+        res.status = 'ok';
+        if (isoNeed < isoMin) {
+          // 光太多：用最低 ISO，曝光要求的快门比上限还快
+          var tExp = exposureTime(N, isoMin, ev);
+          if (tExp < SHUTTER_FASTEST * Math.pow(2, -1 / 6)) {
+            res.status = 'overexposed';
+            res.shutter = SHUTTERS[SHUTTERS.length - 1];
+            res.iso = isoMin;
+            res.overStops = Math.log2(SHUTTER_FASTEST / tExp);
+          } else {
+            res.shutter = shutterNearest(tExp);
+            res.iso = isoMin;
+            res.brightSurplus = true;
+          }
+        } else {
+          res.shutter = chosen;
+          res.iso = isoAtLeast(isoNeed) || isoMax;
+          if (res.iso > isoMax) res.iso = isoMax;
+        }
+      } else {
+        // ISO 不够：按 ISO 上限曝光，快门只能放慢 → 会糊
+        res.status = 'dark';
+        var tAt = exposureTime(N, isoMax, ev);
+        res.shutter = tAt > SHUTTER_SLOWEST ? SHUTTERS[0] : shutterNearest(tAt);
+        res.iso = isoMax;
+        res.isoShortStops = Math.log2(isoNeed / isoMax);
+        res.underStops = Math.max(0, Math.log2(tAt / res.shutter.t));
+      }
+    } else {
+      res.shutter = chosen;
+      res.iso = isoAtLeast(isoNeed) || isoMax;
+      res.isoShortStops = isoNeed > isoMax ? Math.log2(isoNeed / isoMax) : 0;
+    }
+
+    // 实际选中的快门下，两种模糊各有多少像素
+    var t = res.shutter.t;
+    var shakeMm = plan.tripod ? 0 : f * omega * t;
+    var motionMm = v > 0 ? f * v * k * t / d : 0;
+    /* 等效 ISO = ISO × 裁切系数²：同样的最终画面大小下，按「整块传感器收到的总光量」折算到全画幅的近似口径，
+     * 用来跨画幅比较噪点。是常用近似，不代表任何具体机型的实测噪点。 */
+    res.equivIso = res.iso * crop * crop;
+    res.blur = {
+      shakePx: shakeMm / sen.pitch,
+      motionPx: motionMm / sen.pitch,
+      totalPx: Math.sqrt(shakeMm * shakeMm + motionMm * motionMm) / sen.pitch, // 两者独立，取平方和开方（设计选择）
+      allowPx: c / sen.pitch
+    };
+    /* 判定口径：手抖、主体移动各自都不超过允许模糊 c 才算「不糊」（与上限 t_shake / t_motion 的定义一致）。
+     * 合成模糊 totalPx 只作参考显示，不参与判定。ratio = 两项里较大的那一项 ÷ 允许值。 */
+    res.blur.ratio = Math.max(res.blur.shakePx, res.blur.motionPx) / res.blur.allowPx;
+    res.sharp = res.blur.ratio <= 1 + 1e-9;
+    return res;
+  }
+
+  /* 针对一个方案给出可点击的建议：每条都改输入、并给出改后的结果 */
+  function suggestions(scene, plan) {
+    var base = computePlan(scene, plan);
+    if (!base.ok) return [];
+    var out = [];
+    function tryPatch(text, patchPlan, patchScene) {
+      var p2 = Object.assign({}, plan, patchPlan || {});
+      var s2 = Object.assign({}, scene, patchScene || {});
+      var r = computePlan(s2, p2);
+      if (!r.ok) return;
+      out.push({ text: text, plan: patchPlan || null, scene: patchScene || null, result: r });
+    }
+    if (base.status === 'dark') {
+      // 1 开大光圈一档、两档（光不够才有用）
+      [1, 2].forEach(function (st) {
+        var N2 = Math.round(num(plan.aperture) / Math.pow(Math.SQRT2, st) * 10) / 10;
+        if (N2 >= LIMITS.aperture[0]) tryPatch('光圈开大 ' + st + ' 档到 f/' + N2 + '（镜头得支持）', { aperture: N2 });
+      });
+      // 2 ISO 上限提到够用的那一档（只在确实高于现在的上限时才提）
+      var need = isoAtLeast(base.isoNeedExact);
+      if (need && need > num(plan.isoMax) && need <= LIMITS.isoMax[1]) tryPatch('ISO 上限放到 ' + need + '（噪点会多）', { isoMax: need });
+      // 3 放宽清晰要求
+      if (scene.blurMode !== 'small') tryPatch('清晰要求降到「手机上看」', null, { blurMode: 'small' });
+      // 4 手抖受限时：三脚架
+      if (base.binding === 'shake' && !plan.tripod) tryPatch('上三脚架 / 靠稳（手抖不再限制）', { tripod: true });
+    }
+    if (base.status === 'too_fast') {
+      /* 要快于 1/8000：开光圈、提 ISO 都没用（快门已经到头），只有让主体在像面上走得慢才行。
+       * tMotion ∝ d / f，所以能用的焦距上限 = f × (tMotion / (1/8000))，能用的最近距离 = d × ((1/8000) / tMotion)。 */
+      if (base.binding === 'motion') {
+        var fMax = Math.floor(num(plan.focal) * base.tMotion / SHUTTER_FASTEST * 10) / 10;
+        if (fMax >= LIMITS.focal[0]) tryPatch('焦距缩到 ' + fMax + 'mm（画面会更宽，可后期裁）', { focal: fMax });
+        var dMin = Math.ceil(num(scene.distance) * SHUTTER_FASTEST / base.tMotion * 10) / 10;
+        if (dMin <= LIMITS.distance[1]) tryPatch('站远到 ' + dMin + ' m', null, { distance: dMin });
+      }
+      if (scene.blurMode !== 'small') tryPatch('清晰要求降到「手机上看」', null, { blurMode: 'small' });
+    }
+    if (base.status === 'overexposed') {
+      var N3 = Math.min(64, Math.round(num(plan.aperture) * Math.pow(Math.SQRT2, Math.ceil(base.overStops)) * 10) / 10);
+      tryPatch('光圈收小到 f/' + N3, { aperture: N3 });
+    }
+    if (base.status === 'ok' && base.binding === 'shake' && !plan.tripod && num(plan.stops) < 5) {
+      tryPatch('打开机身/镜头防抖（按 ' + (num(plan.stops) + 2) + ' 档算）', { stops: num(plan.stops) + 2 });
+    }
+    return out;
+  }
+
+  /* 多方案对照 */
+  function compareAll(scene, plans) {
+    var rows = plans.map(function (p, i) {
+      return { index: i, name: String(p.name || ('方案' + (i + 1))), plan: p, result: computePlan(scene, p) };
+    });
+    var feasible = rows.filter(function (r) { return r.result.ok && (r.result.status === 'ok') && r.result.sharp; });
+    var best = null;
+    feasible.forEach(function (r) {
+      if (!best || r.result.equivIso < best.result.equivIso - 1e-9 ||
+        (Math.abs(r.result.equivIso - best.result.equivIso) <= 1e-9 && r.result.blur.ratio < best.result.blur.ratio)) best = r;
+    });
+    return { rows: rows, feasibleCount: feasible.length, best: best ? best.index : null };
+  }
+
+  function statusText(r) {
+    if (!r.ok) return '输入有误';
+    if (r.status === 'ok') return r.brightSurplus ? '能拍（光线有富余）' : '能拍';
+    if (r.status === 'dark') return r.sharp ? '光线差一点，会欠曝' : '光线不够，会糊';
+    if (r.status === 'too_fast') return '需要快于 1/8000 秒';
+    if (r.status === 'overexposed') return '太亮，会过曝';
+    return '';
+  }
+
+  var EV_PRESETS = [
+    { ev: 15, label: '晴天户外' }, { ev: 13, label: '薄云/阴影处' }, { ev: 12, label: '阴天户外' },
+    { ev: 10, label: '日落后 / 亮的室内体育馆' }, { ev: 8, label: '明亮室内' }, { ev: 6, label: '普通家里晚上' },
+    { ev: 4, label: '夜晚街道' }
+  ];
+
+  var API = {
+    FF_DIAG: FF_DIAG, OMEGA_BASE: OMEGA_BASE, SHUTTERS: SHUTTERS, ISOS: ISOS,
+    DIRECTIONS: DIRECTIONS, BLUR_MODES: BLUR_MODES, LIMITS: LIMITS, EV_PRESETS: EV_PRESETS,
+    validateScene: validateScene, validatePlan: validatePlan, sensor: sensor, allowedBlur: allowedBlur,
+    shutterAtMost: shutterAtMost, shutterNearest: shutterNearest, isoAtLeast: isoAtLeast, isoNearest: isoNearest,
+    requiredIso: requiredIso, exposureTime: exposureTime, computePlan: computePlan, suggestions: suggestions,
+    compareAll: compareAll, statusText: statusText, fmtShutter: fmtShutter
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  else root.SetShutterCore = API;
+})(typeof window !== 'undefined' ? window : global);
+
+  </script>
+  <script>
+/* 定快门 · 界面 */
+(function () {
+  'use strict';
+  var C = window.SetShutterCore;
+  var KEY = 'set-shutter-v1';
+  var MAX_PLANS = 6;
+
+  var PRESETS = [
+    { id: 'kids', label: '孩子在客厅跑', scene: { speed: 3, distance: 5, direction: 'across', ev: 7, blurMode: 'small' } },
+    { id: 'court', label: '球场边拍比赛', scene: { speed: 6, distance: 15, direction: 'across', ev: 10, blurMode: 'large' } },
+    { id: 'street', label: '街头走路的人', scene: { speed: 1.4, distance: 8, direction: 'oblique', ev: 12, blurMode: 'small' } },
+    { id: 'dog', label: '草地上狗在冲', scene: { speed: 8, distance: 6, direction: 'oblique', ev: 13, blurMode: 'large' } },
+    { id: 'still', label: '晚上手持拍静物', scene: { speed: 0, distance: 3, direction: 'across', ev: 5, blurMode: 'small' } }
+  ];
+  function defaults() {
+    return {
+      scene: Object.assign({}, PRESETS[0].scene),
+      plans: [
+        { name: '手机主摄', focal: 6.9, crop: 3.5, mp: 12, aperture: 1.8, stops: 2, tripod: false, isoMin: 50, isoMax: 3200 },
+        { name: '手机 3 倍长焦', focal: 9, crop: 7.2, mp: 12, aperture: 2.8, stops: 2, tripod: false, isoMin: 50, isoMax: 3200 },
+        { name: '全画幅 + 70-200 拉到 200', focal: 200, crop: 1, mp: 24, aperture: 2.8, stops: 4, tripod: false, isoMin: 100, isoMax: 12800 },
+        { name: '全画幅 + 50mm f/1.8', focal: 50, crop: 1, mp: 24, aperture: 1.8, stops: 0, tripod: false, isoMin: 100, isoMax: 12800 }
+      ]
+    };
+  }
+  var state;
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.scene && Array.isArray(s.plans) && s.plans.length) return s;
+    } catch (e) { /* 坏数据就用默认 */ }
+    return defaults();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 存不了也能用 */ } }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('on'); }, 1800); }
+  function r1(x) { return Math.round(x * 10) / 10; }
+  function shutterLabel(s) { return s ? (s.label.indexOf('/') > 0 ? s.label + ' 秒' : s.label + ' 秒') : '—'; }
+
+  /* ── 场景区 ── */
+  function initScene() {
+    $('presets').innerHTML = '<span class="muted">常见场景：</span>' + PRESETS.map(function (p) {
+      return '<button data-p="' + p.id + '">' + esc(p.label) + '</button>';
+    }).join('');
+    $('presets').addEventListener('click', function (e) {
+      var id = e.target.getAttribute('data-p'); if (!id) return;
+      var p = PRESETS.filter(function (x) { return x.id === id; })[0];
+      state.scene = Object.assign({}, p.scene); fillScene(); update(); toast('已换成「' + p.label + '」');
+    });
+    $('s_direction').innerHTML = Object.keys(C.DIRECTIONS).map(function (k) { return '<option value="' + k + '">' + esc(C.DIRECTIONS[k].label) + '</option>'; }).join('');
+    $('s_blur').innerHTML = Object.keys(C.BLUR_MODES).map(function (k) { return '<option value="' + k + '">' + esc(C.BLUR_MODES[k].label) + '</option>'; }).join('');
+    var evs = []; for (var ev = 16; ev >= -2; ev--) {
+      var pr = C.EV_PRESETS.filter(function (x) { return x.ev === ev; })[0];
+      evs.push('<option value="' + ev + '">EV ' + ev + (pr ? ' · ' + pr.label : '') + '</option>');
+    }
+    $('s_ev').innerHTML = evs.join('');
+    [['s_speed', 'speed'], ['s_distance', 'distance'], ['s_direction', 'direction'], ['s_ev', 'ev'], ['s_blur', 'blurMode']].forEach(function (m) {
+      $(m[0]).addEventListener('input', function () {
+        var v = this.value; state.scene[m[1]] = (m[1] === 'direction' || m[1] === 'blurMode') ? v : (v === '' ? '' : Number(v));
+        update();
+      });
+    });
+  }
+  function fillScene() {
+    var s = state.scene;
+    $('s_speed').value = s.speed; $('s_distance').value = s.distance; $('s_direction').value = s.direction;
+    if (![].some.call($('s_ev').options, function (o) { return Number(o.value) === Number(s.ev); })) {
+      var o = document.createElement('option'); o.value = s.ev; o.textContent = 'EV ' + s.ev; $('s_ev').appendChild(o);
+    }
+    $('s_ev').value = String(s.ev); $('s_blur').value = s.blurMode;
+  }
+
+  /* ── 方案编辑 ── */
+  var FIELDS = [
+    ['focal', '实际焦距 mm', 0.1], ['crop', '裁切系数', 0.1], ['aperture', '光圈 f/', 0.1], ['stops', '防抖 档', 0.5],
+    ['isoMin', '最低 ISO', 1], ['isoMax', 'ISO 上限', 100], ['mp', '像素 百万', 1]
+  ];
+  function renderPlans() {
+    $('plans').innerHTML = state.plans.map(function (p, i) {
+      return '<div class="plan" data-i="' + i + '"><div class="head"><input data-f="name" value="' + esc(p.name) + '" maxlength="80" aria-label="方案名">' +
+        (state.plans.length > 1 ? '<button data-del="' + i + '" title="删掉这套">✕</button>' : '') + '</div><div class="grid">' +
+        FIELDS.map(function (f) {
+          return '<label>' + f[1] + '<input data-f="' + f[0] + '" type="number" step="' + f[2] + '" value="' + esc(p[f[0]]) + '"' + (f[0] === 'stops' && p.tripod ? ' disabled' : '') + '></label>';
+        }).join('') +
+        '<label style="align-self:end"><input data-f="tripod" type="checkbox"' + (p.tripod ? ' checked' : '') + '>三脚架/靠稳</label></div>' +
+        '<p class="muted" data-eq="' + i + '"></p><p class="err" data-err="' + i + '"></p></div>';
+    }).join('');
+    $('addPlan').disabled = state.plans.length >= MAX_PLANS;
+  }
+  function bindPlans() {
+    $('plans').addEventListener('input', function (e) {
+      var box = e.target.closest('.plan'); if (!box) return;
+      var i = Number(box.getAttribute('data-i')), f = e.target.getAttribute('data-f'); if (!f) return;
+      var p = state.plans[i];
+      if (f === 'name') p.name = e.target.value;
+      else if (f === 'tripod') { p.tripod = e.target.checked; box.querySelector('[data-f=stops]').disabled = p.tripod; }
+      else p[f] = e.target.value === '' ? '' : Number(e.target.value);
+      update();
+    });
+    $('plans').addEventListener('click', function (e) {
+      var d = e.target.getAttribute('data-del'); if (d === null) return;
+      state.plans.splice(Number(d), 1); renderPlans(); update();
+    });
+    $('addPlan').addEventListener('click', function () {
+      if (state.plans.length >= MAX_PLANS) return;
+      var last = state.plans[state.plans.length - 1];
+      state.plans.push(Object.assign({}, last, { name: '方案 ' + (state.plans.length + 1) }));
+      renderPlans(); update();
+    });
+    $('resetAll').addEventListener('click', function () {
+      state = defaults(); fillScene(); renderPlans(); update(); toast('已恢复默认示例');
+    });
+  }
+
+  /* ── 结果 ── */
+  var last = null;
+  function tagOf(r) {
+    if (!r.ok) return '<span class="tag bad">输入有误</span>';
+    var cls = r.status === 'ok' && r.sharp ? 'ok' : (r.status === 'ok' || (r.status === 'dark' && r.sharp) ? 'warn' : 'bad');
+    return '<span class="tag ' + cls + '">' + esc(C.statusText(r)) + '</span>';
+  }
+  function bar(px, allow, color) {
+    var max = allow * 2, w = Math.min(100, px / max * 100);
+    return '<div class="bar"><i style="width:' + w.toFixed(1) + '%;background:' + color + '"></i><span class="lim" style="left:50%"></span></div>';
+  }
+  function update() {
+    save();
+    var se = C.validateScene(state.scene);
+    $('sceneErr').textContent = se.join('；');
+    ['s_speed', 's_distance'].forEach(function (id) { $(id).classList.toggle('bad', se.some(function (x) { return x.indexOf(id === 's_speed' ? '速度' : '距离') >= 0; })); });
+    var pr = C.EV_PRESETS.filter(function (x) { return x.ev === Number(state.scene.ev); })[0];
+    $('sceneHint').textContent = (Number(state.scene.speed) === 0 ? '主体不动：只剩手抖一条上限。' : '主体 ' + state.scene.speed + ' m/s 约合 ' + r1(state.scene.speed * 3.6) + ' km/h。') +
+      (pr ? ' EV ' + pr.ev + ' 大约是「' + pr.label + '」（粗估，测光表/相机读数更准）。' : '');
+
+    var cmp = C.compareAll(state.scene, state.plans);
+    last = cmp;
+    state.plans.forEach(function (p, i) {
+      var r = cmp.rows[i].result, box = $('plans').querySelector('[data-i="' + i + '"]');
+      if (!box) return;
+      box.querySelector('[data-err="' + i + '"]').textContent = r.ok ? r.warnings.join('；') : r.errors.join('；');
+      box.querySelector('[data-eq="' + i + '"]').textContent = r.ok ? '等效焦距 ' + Math.round(r.equivFocal) + 'mm' : '';
+      [].forEach.call(box.querySelectorAll('input[type=number]'), function (inp) {
+        var f = inp.getAttribute('data-f'), bad = !r.ok && r.errors.some(function (e) { return e.indexOf(labelOf(f)) === 0; });
+        inp.classList.toggle('bad', bad);
+      });
+    });
+    renderVerdict(cmp); renderTable(cmp); renderSuggestions(cmp);
+  }
+  function labelOf(f) { return { focal: '焦距', crop: '裁切', aperture: '光圈', stops: '防抖', isoMin: '最低 ISO', isoMax: 'ISO 上限', mp: '像素' }[f]; }
+
+  function renderVerdict(cmp) {
+    var v = $('verdict');
+    if (C.validateScene(state.scene).length) { v.className = 'verdict bad'; v.innerHTML = '场景参数有误，先改上面标红的格子。'; return; }
+    if (cmp.best === null) {
+      v.className = 'verdict bad';
+      v.innerHTML = '<b class="big">这几套在这个场景下都会糊或过曝</b><br>看下面 ③，点一条建议就会直接改进对应方案并重算。';
+      return;
+    }
+    var b = cmp.rows[cmp.best], r = b.result;
+    v.className = 'verdict ok';
+    v.innerHTML = '<b class="big">用「' + esc(b.name) + '」，快门 ' + esc(shutterLabel(r.shutter)) + '，ISO ' + r.iso + '</b><br>' +
+      '这一场景卡住快门的是' + (r.binding === 'motion' ? '<b>主体在动</b>（上限 ' + C.fmtShutter(r.tMotion) + '，手抖上限 ' + C.fmtShutter(r.tShake) + '）' :
+        r.binding === 'shake' ? '<b>手抖</b>（上限 ' + C.fmtShutter(r.tShake) + '）' : '<b>没有限制</b>（静物 + 三脚架）') +
+      '。' + cmp.rows.length + ' 套里有 ' + cmp.feasibleCount + ' 套不糊，这套等效 ISO 最低（≈' + Math.round(r.equivIso) + '）。';
+  }
+
+  function renderTable(cmp) {
+    var rows = cmp.rows;
+    function cell(i, html) { return '<td' + (i === cmp.best ? ' class="best"' : '') + '>' + html + '</td>'; }
+    function line(head, fn) { return '<tr><th>' + head + '</th>' + rows.map(function (x, i) { return cell(i, x.result.ok ? fn(x.result, x) : '—'); }).join('') + '</tr>'; }
+    var h = '<thead><tr><th></th>' + rows.map(function (x, i) { return '<th class="pname"' + (i === cmp.best ? ' style="background:#dff2e6"' : '') + '>' + esc(x.name) + (i === cmp.best ? ' ✓' : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += '<tr><th>结论</th>' + rows.map(function (x, i) { return cell(i, tagOf(x.result)); }).join('') + '</tr>';
+    h += line('等效焦距', function (r) { return Math.round(r.equivFocal) + ' mm'; });
+    h += line('手抖上限', function (r) { return C.fmtShutter(r.tShake); });
+    h += line('主体上限', function (r) { return C.fmtShutter(r.tMotion); });
+    h += line('卡住的是', function (r) { return r.binding === 'motion' ? '主体在动' : r.binding === 'shake' ? '手抖' : '无'; });
+    h += line('建议快门', function (r) { return '<b>' + esc(shutterLabel(r.shutter)) + '</b>'; });
+    h += line('需要 ISO', function (r) {
+      return '<b>' + r.iso + '</b>' + (r.status === 'dark' ? '<br><span class="err">还差 ' + r1(r.isoShortStops) + ' 档</span>' : '') +
+        (r.status === 'overexposed' ? '<br><span class="err">过曝约 ' + r1(r.overStops) + ' 档</span>' : '');
+    });
+    h += line('等效 ISO', function (r) { return '≈' + Math.round(r.equivIso); });
+    h += line('手抖模糊', function (r) { return r1(r.blur.shakePx) + ' / ' + r1(r.blur.allowPx) + ' 像素' + bar(r.blur.shakePx, r.blur.allowPx, r.blur.shakePx <= r.blur.allowPx * (1 + 1e-9) ? '#3a9a6a' : '#c8473d'); });
+    h += line('主体模糊', function (r) { return r1(r.blur.motionPx) + ' / ' + r1(r.blur.allowPx) + ' 像素' + bar(r.blur.motionPx, r.blur.allowPx, r.blur.motionPx <= r.blur.allowPx * (1 + 1e-9) ? '#3a9a6a' : '#c8473d'); });
+    h += '</tbody>';
+    $('cmp').innerHTML = h;
+  }
+
+  function renderSuggestions(cmp) {
+    var items = [];
+    cmp.rows.forEach(function (x, i) {
+      if (!x.result.ok) return;
+      C.suggestions(state.scene, x.plan).forEach(function (s, j) {
+        items.push({ i: i, j: j, name: x.name, s: s });
+      });
+    });
+    window.__sg = items;
+    if (!items.length) { $('sgList').innerHTML = '<p class="muted">现在没有需要救的方案（或改了也没用的就不列）。</p>'; return; }
+    $('sgList').innerHTML = items.map(function (it, k) {
+      var r = it.s.result;
+      return '<button data-k="' + k + '"><b>' + esc(it.name) + '</b>：' + esc(it.s.text) + ' → ' + esc(C.statusText(r)) +
+        (r.sharp ? '' : '（仍会糊）') + '，' + esc(shutterLabel(r.shutter)) + ' / ISO ' + r.iso + '</button>';
+    }).join('');
+  }
+  function bindSuggestions() {
+    $('sgList').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var it = window.__sg[Number(b.getAttribute('data-k'))]; if (!it) return;
+      if (it.s.plan) Object.assign(state.plans[it.i], it.s.plan);
+      if (it.s.scene) { Object.assign(state.scene, it.s.scene); fillScene(); }
+      renderPlans(); update(); toast('已应用：' + it.s.text);
+    });
+  }
+
+  /* ── 导出 ── */
+  function rowsData() {
+    return last.rows.map(function (x, i) {
+      var r = x.result;
+      return r.ok ? {
+        name: x.name, best: i === last.best, status: C.statusText(r), equivFocal: Math.round(r.equivFocal),
+        tShake: C.fmtShutter(r.tShake), tMotion: C.fmtShutter(r.tMotion), binding: r.binding === 'motion' ? '主体在动' : r.binding === 'shake' ? '手抖' : '无',
+        shutter: r.shutter.label, iso: r.iso, equivIso: Math.round(r.equivIso), shakePx: r1(r.blur.shakePx), motionPx: r1(r.blur.motionPx), allowPx: r1(r.blur.allowPx)
+      } : { name: x.name, best: false, status: '输入有误：' + r.errors.join('；') };
+    });
+  }
+  var COLS = [['name', '方案'], ['best', '推荐'], ['status', '结论'], ['equivFocal', '等效焦距mm'], ['tShake', '手抖上限'], ['tMotion', '主体上限'], ['binding', '卡住的是'],
+    ['shutter', '建议快门'], ['iso', 'ISO'], ['equivIso', '等效ISO'], ['shakePx', '手抖模糊px'], ['motionPx', '主体模糊px'], ['allowPx', '允许模糊px']];
+  function sceneLine() {
+    var s = state.scene;
+    return '主体 ' + s.speed + ' m/s，距离 ' + s.distance + ' m，' + (C.DIRECTIONS[s.direction] || {}).label + '，EV ' + s.ev + '，清晰要求：' + (C.BLUR_MODES[s.blurMode] || {}).label;
+  }
+  function download(name, mime, data) {
+    var blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    toast('已下载 ' + name);
+  }
+  function csvCell(v) { v = v === undefined ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function exCsv() {
+    var lines = ['# 定快门 · ' + sceneLine()];
+    lines.push(COLS.map(function (c) { return c[1]; }).join(','));
+    rowsData().forEach(function (r) { lines.push(COLS.map(function (c) { return csvCell(c[0] === 'best' ? (r.best ? '是' : '') : r[c[0]]); }).join(',')); });
+    download('定快门-对照.csv', 'text/csv;charset=utf-8', '\ufeff' + lines.join('\n') + '\n');
+  }
+  function exMd() {
+    var md = ['# 定快门 · 对照结果', '', '场景：' + sceneLine(), '', '| ' + COLS.map(function (c) { return c[1]; }).join(' | ') + ' |', '|' + COLS.map(function () { return '---'; }).join('|') + '|'];
+    rowsData().forEach(function (r) { md.push('| ' + COLS.map(function (c) { return String(c[0] === 'best' ? (r.best ? '✓' : '') : (r[c[0]] === undefined ? '' : r[c[0]])).replace(/\|/g, '\\|'); }).join(' | ') + ' |'); });
+    md.push('', $('verdict').innerText.trim(), '', '> 模型为几何近似：手抖 ω=0.03 rad/s ÷ 2^防抖档数（设计假设）；不考虑对焦、景深、手机多帧合成。参数为用户填写或虚构示例。');
+    download('定快门-对照.md', 'text/markdown;charset=utf-8', md.join('\n') + '\n');
+  }
+  function exJson() {
+    download('定快门-备份.json', 'application/json', JSON.stringify({ app: 'set-shutter', version: 1, savedAt: new Date().toISOString(), state: state }, null, 2));
+  }
+  function exPng() {
+    var rows = rowsData(), W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#f6f5f1'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1f2a37'; g.font = 'bold 64px system-ui,"PingFang SC",sans-serif'; g.fillText('定快门', 60, 120);
+    g.font = '28px system-ui,"PingFang SC",sans-serif'; g.fillStyle = '#5b6676';
+    wrap(g, sceneLine(), 60, 175, W - 120, 38);
+    var y = 290;
+    g.fillStyle = last.best === null ? '#fbe9e7' : '#e5f4ec'; g.fillRect(60, y - 50, W - 120, 120);
+    g.fillStyle = '#1f2a37'; g.font = 'bold 34px system-ui,"PingFang SC",sans-serif';
+    if (last.best === null) g.fillText('这几套都会糊或过曝', 84, y + 5);
+    else { var b = rows[last.best]; wrap(g, '用「' + b.name + '」 · 快门 ' + b.shutter + ' 秒 · ISO ' + b.iso, 84, y + 5, W - 170, 42); }
+    y += 130;
+    rows.forEach(function (r) {
+      if (y > H - 120) return;
+      g.fillStyle = '#fff'; g.fillRect(60, y, W - 120, 150); g.strokeStyle = r.best ? '#1d7a4c' : '#dde2e8'; g.lineWidth = r.best ? 4 : 2; g.strokeRect(60, y, W - 120, 150);
+      g.fillStyle = '#1f2a37'; g.font = 'bold 30px system-ui,"PingFang SC",sans-serif';
+      g.fillText(clip(g, r.name + (r.best ? '  ✓ 推荐' : ''), W - 170), 84, y + 46);
+      g.font = '26px system-ui,"PingFang SC",sans-serif'; g.fillStyle = /会糊|过曝|1\/8000|有误|欠曝/.test(r.status) ? '#b3261e' : '#1d7a4c';
+      g.fillText(clip(g, r.status, W - 170), 84, y + 88);
+      g.fillStyle = '#5b6676';
+      if (r.shutter) g.fillText(clip(g, '快门 ' + r.shutter + ' · ISO ' + r.iso + ' · 等效ISO≈' + r.equivIso + ' · 卡住的是' + r.binding, W - 170), 84, y + 128);
+      y += 170;
+    });
+    g.font = '22px system-ui,"PingFang SC",sans-serif'; g.fillStyle = '#8a929c';
+    g.fillText('几何近似 · 手抖系数为设计假设 · 不含手机多帧合成 · 示例参数为虚构', 60, H - 50);
+    cv.toBlob(function (blob) { download('定快门-结果卡.png', 'image/png', blob); }, 'image/png');
+  }
+  function clip(g, t, w) { if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; }
+  function wrap(g, t, x, y, w, lh) {
+    var line = '', n = 0;
+    for (var i = 0; i < t.length; i++) {
+      if (g.measureText(line + t[i]).width > w) { g.fillText(line, x, y + n * lh); line = t[i]; n++; if (n >= 2) { g.fillText(clip(g, line + t.slice(i + 1), w), x, y + n * lh); return; } }
+      else line += t[i];
+    }
+    g.fillText(line, x, y + n * lh);
+  }
+  function imJson(e) {
+    var f = e.target.files[0]; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var o = JSON.parse(rd.result), s = o.state || o;
+        if (!s.scene || !Array.isArray(s.plans) || !s.plans.length) throw new Error('缺 scene 或 plans');
+        state = { scene: s.scene, plans: s.plans.slice(0, MAX_PLANS) }; fillScene(); renderPlans(); update(); toast('已导入备份');
+      } catch (err) { toast('导入失败：' + err.message); }
+      e.target.value = '';
+    };
+    rd.readAsText(f);
+  }
+
+  state = load();
+  initScene(); fillScene(); renderPlans(); bindPlans(); bindSuggestions();
+  $('exCsv').onclick = exCsv; $('exMd').onclick = exMd; $('exPng').onclick = exPng; $('exJson').onclick = exJson;
+  $('imJson').addEventListener('change', imJson);
+  update();
+  window.__app = { state: function () { return state; }, last: function () { return last; } };
+})();
+
+  </script>
+</body>
+</html>
